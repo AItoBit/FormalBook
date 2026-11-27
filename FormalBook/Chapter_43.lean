@@ -6,33 +6,76 @@ module
 public import Mathlib.Analysis.InnerProductSpace.PiL2
 public import Mathlib.Combinatorics.SimpleGraph.Coloring.Vertex
 import Mathlib.LinearAlgebra.Vandermonde
+import Mathlib.Analysis.Normed.Module.Connected
+public import Mathlib.Combinatorics.SimpleGraph.Clique
+public import Mathlib.CategoryTheory.Types.Basic
+import FormalBook.Chapter_30
 
 @[expose] public section
 /-!
 # The chromatic number of Kneser graphs
 
-## TODO
-  - The Borsuk-Ulam theorem (sketched in the book, is probably a whole different task)
-  - Gale's Theorem (only stated in the book and never used to prove the main statement)
+The general Borsuk–Ulam theorem is represented by an explicit hypothesis
+in the topological argument. The Erdős–Ko–Rado bound and the small cases of
+the chromatic-number formula are independent of this hypothesis.
 -/
 
 noncomputable section
 
 /-- The Borsuk-Ulam theorem in dimension `d` states that for any continuous map from the `d`-sphere
   to `\mathbb{R}^d`, there exists a pair of antipodal points with the same image. -/
-theorem borsuk_ulam (d : ℕ) :
+def BorsukUlam (d : ℕ) : Prop :=
   ∀ f : EuclideanSpace ℝ (Fin (d + 1)) → EuclideanSpace ℝ (Fin d),
   ContinuousOn f (Metric.sphere 0 1) →
-  ∃ x ∈ Metric.sphere (0 : EuclideanSpace ℝ (Fin (d + 1))) 1, f x = f (-x) := by
-  sorry -- This will probably be in Mathlib at some point. We assume it to be true for now.
+  ∃ x ∈ Metric.sphere (0 : EuclideanSpace ℝ (Fin (d + 1))) 1, f x = f (-x)
+
+/-- In dimension zero the codomain has only one point. -/
+theorem borsukUlam_zero : BorsukUlam 0 := by
+  intro f _
+  exact ⟨EuclideanSpace.single 0 1, by simp, Subsingleton.elim _ _⟩
+
+/-- Borsuk–Ulam for the circle follows from the intermediate value theorem
+applied to the odd difference of the two antipodal values. -/
+theorem borsukUlam_one : BorsukUlam 1 := by
+  intro f hf
+  let S := Metric.sphere (0 : EuclideanSpace ℝ (Fin 2)) 1
+  have hrank : 1 < Module.rank ℝ (EuclideanSpace ℝ (Fin 2)) := by
+    rw [← Module.finrank_eq_rank, finrank_euclideanSpace_fin]
+    norm_num
+  have hS : IsConnected S := isConnected_sphere hrank _ zero_le_one
+  obtain ⟨x, hx⟩ := hS.nonempty
+  have hneg : ∀ y ∈ S, -y ∈ S := by
+    intro y hy
+    simpa [S, Metric.mem_sphere, dist_zero_right] using hy
+  let g (y : EuclideanSpace ℝ (Fin 2)) : ℝ := f y 0 - f (-y) 0
+  have hg : ContinuousOn g S := by
+    have hf' : ContinuousOn f S := hf
+    have hfn : ContinuousOn (fun y => f (-y)) S :=
+      hf'.comp continuous_neg.continuousOn hneg
+    have hcoord : Continuous (fun v : EuclideanSpace ℝ (Fin 1) => v 0) :=
+      PiLp.continuous_apply 2 (fun _ : Fin 1 => ℝ) 0
+    exact (hcoord.comp_continuousOn hf').sub (hcoord.comp_continuousOn hfn)
+  have hodd (y) : g (-y) = -g y := by simp [g]
+  have hz : (0 : ℝ) ∈ g '' S := by
+    by_cases h : g x ≤ 0
+    · exact hS.isPreconnected.intermediate_value hx (hneg x hx) hg
+        ⟨h, by rw [hodd]; linarith⟩
+    · exact hS.isPreconnected.intermediate_value (hneg x hx) hx hg
+        ⟨by rw [hodd]; linarith, le_of_lt (lt_of_not_ge h)⟩
+  obtain ⟨y, hy, hy0⟩ := hz
+  refine ⟨y, hy, ?_⟩
+  ext i
+  have hi : i = 0 := Subsingleton.elim _ _
+  rw [hi]
+  exact sub_eq_zero.mp hy0
 
 /-- Given a collection of sets `U_i`, there exists a point `x` on the sphere such that the distance
   from `x` to `U_i` is the same as the distance from `-x` to `U_i` for all `i < d`. -/
-theorem borsuk_ulam_distances {d : ℕ}
+theorem borsuk_ulam_distances {d : ℕ} (hBU : BorsukUlam d)
     (U : Fin (d + 1) → Set (EuclideanSpace ℝ (Fin (d + 1)))) :
     ∃ x ∈ Metric.sphere (0 : EuclideanSpace ℝ (Fin (d + 1))) 1, ∀ i : Fin d,
     Metric.infDist x (U (Fin.castSucc i)) = Metric.infDist (-x) (U (Fin.castSucc i)) := by
-  have h_borsuk := borsuk_ulam d
+  have h_borsuk := hBU
   specialize h_borsuk (fun x => (WithLp.equiv 2 _).symm
   (fun (i : Fin d) => Metric.infDist x (U i.castSucc))) ?_
   · rw[WithLp.equiv_symm_apply]; fun_prop (disch := solve_by_elim);
@@ -65,7 +108,7 @@ lemma closure_inter_sphere_disjoint_neg_of_open_inter_sphere {E : Type*} [Normed
   `U_1, \dots, U_d` is either open or closed, then one of the `d+1` sets contains a pair of
   antipodal points `x^*, -x^*`. Here, we rather take the `U_i` to be open/closed sets of `R^{d+1}`
   whose intersection with `S^d` determines the corresponding open set in the cover. -/
-lemma lusternik_schnirelmann {d : ℕ}
+lemma lusternik_schnirelmann {d : ℕ} (hBU : BorsukUlam d)
     (U : Fin (d + 1) → Set (EuclideanSpace ℝ (Fin (d + 1))))
     (h_cover : (⋃ i, U i) ⊇ Metric.sphere 0 1)
     (h_open_closed : ∀ i : Fin (d + 1), i ≠ Fin.last d → IsOpen (U i) ∨ IsClosed (U i)) :
@@ -75,7 +118,7 @@ lemma lusternik_schnirelmann {d : ℕ}
         Metric.infDist x (U (Fin.castSucc i) ∩ Metric.sphere (0 : EuclideanSpace ℝ (Fin (d + 1))) 1)
         = Metric.infDist (-x) (U (Fin.castSucc i) ∩ Metric.sphere
         (0 : EuclideanSpace ℝ (Fin (d + 1))) 1) := by
-        convert borsuk_ulam_distances _ using 1;
+        convert borsuk_ulam_distances hBU _ using 1;
         convert rfl;
         rotate_right;
         use fun i => U i ∩ Metric.sphere 0 1;
@@ -409,7 +452,7 @@ lemma is_closed_kneser_C {d k : ℕ} (P : Finset (EuclideanSpace ℝ (Fin d))) :
 
 /-- Given a partition of the `k`-subsets of a set of points in general position into `d+1` classes,
   one class contains two disjoint sets. this actually holds on the entire space `R^{d+2}`.-/
-theorem kneser_geometric_lemma {k d : ℕ}
+theorem kneser_geometric_lemma {k d : ℕ} (hBU : BorsukUlam (d + 1))
     (P : Finset (EuclideanSpace ℝ (Fin (d + 2))))
     (hP_card : P.card = 2 * k + d)
     (hP_gp : GeneralPosition P)
@@ -428,7 +471,7 @@ theorem kneser_geometric_lemma {k d : ℕ}
           IsOpen (U i)) → ∃ i : Fin (d + 2), ∃ x : EuclideanSpace ℝ (Fin (d + 2)),
           x ∈ Metric.sphere 0 1 ∧ x ∈ U i ∧ -x ∈ U i := by
           intros U hU hU_open
-          apply lusternik_schnirelmann U hU (fun i hi => Or.inl (hU_open i hi));
+          apply lusternik_schnirelmann hBU U hU (fun i hi => Or.inl (hU_open i hi));
         specialize h_lusternik_schnirelmann (fun i => if h : i.val < d + 1
           then open_set_for_subsets (V ⟨i.val, h⟩) else kneser_C P k);
         refine' h_lusternik_schnirelmann _ _;
@@ -480,7 +523,7 @@ def isoGeometricKneserGraph {d : ℕ} (P : Finset (EuclideanSpace ℝ (Fin d))) 
   simp only [Finset.disjoint_map]
 
 /- The chromatic number of the geometric Kneser graph on `P` is strictly greater than `d+1`. -/
-theorem chromatic_number_geometric_kneser_gt {k d : ℕ} (hk : 1 ≤ k)
+theorem chromatic_number_geometric_kneser_gt {k d : ℕ} (hBU : BorsukUlam (d + 1)) (hk : 1 ≤ k)
     (P : Finset (EuclideanSpace ℝ (Fin (d + 2))))
     (hP_card : P.card = 2 * k + d)
     (hP_gp : GeneralPosition P) :
@@ -502,7 +545,7 @@ theorem chromatic_number_geometric_kneser_gt {k d : ℕ} (hk : 1 ≤ k)
           coloring v = i ∧ v.val = A};
       obtain ⟨i, A, B, hA, hB, h_disjoint⟩ : ∃ i : Fin (d + 1),
         ∃ A B : Finset (EuclideanSpace ℝ (Fin (d + 2))), A ∈ V i ∧ B ∈ V i ∧ Disjoint A B := by
-        have := kneser_geometric_lemma P hP_card hP_gp V ?_;
+        have := kneser_geometric_lemma hBU P hP_card hP_gp V ?_;
         · exact this;
         · ext A; aesop;
       obtain ⟨ v, hv₁, hv₂ ⟩ := hA;
@@ -593,14 +636,15 @@ lemma momentCurvePoints_generalPosition (n d : ℕ) :
       · grind
 
 /-- The chromatic number of the Kneser graph `K(2k+d, k)` is exactly `d+2`. -/
-theorem KneserGraph_chromaticNumber_eq (n k d : ℕ) (hk : 1 ≤ k) (h : n = 2 * k + d) :
+theorem KneserGraph_chromaticNumber_eq (n k d : ℕ) (hk : 1 ≤ k) (h : n = 2 * k + d)
+    (hBU : BorsukUlam (d + 1)) :
     (KneserGraph n k).chromaticNumber = d + 2 := by
   obtain ⟨P, hP_card, hP_gp⟩ :
       ∃ P : Finset (EuclideanSpace ℝ (Fin (d + 2))), P.card = n ∧ GeneralPosition P := by
     use momentCurvePoints n (d + 2)
     exact ⟨momentCurvePoints_card n (d + 2) (by omega), momentCurvePoints_generalPosition n d⟩
   have h_chromatic_ge : (GeometricKneserGraph P k).chromaticNumber > d + 1 := by
-    convert chromatic_number_geometric_kneser_gt hk P ( by linarith ) hP_gp using 1;
+    convert chromatic_number_geometric_kneser_gt hBU hk P ( by linarith ) hP_gp using 1;
   have h_iso_gp : GeometricKneserGraph P k ≃g KneserGraph n k := by
     have h_iso' := isoGeometricKneserGraph P k
     rw [hP_card] at h_iso'
@@ -613,3 +657,238 @@ theorem KneserGraph_chromaticNumber_eq (n k d : ℕ) (hk : 1 ≤ k) (h : n = 2 *
   refine' h_iso ▸ le_of_not_gt fun h => _;
   contrapose! h_chromatic_ge;
   exact Order.le_of_lt_add_one h
+
+/-! ### The Erdős–Ko–Rado bound and the starting cases -/
+
+open Finset SimpleGraph
+
+/-- The type of `k`-element subsets of `Fin n`. -/
+abbrev KneserVertex (n k : ℕ) := {s : Finset (Fin n) // s.card = k}
+
+/-- The number of vertices of the Kneser graph is the number of `k`-subsets. -/
+theorem KneserGraph_card_vertices (n k : ℕ) :
+    Fintype.card (KneserVertex n k) = n.choose k := by
+  classical
+  rw [Fintype.card_subtype]
+  have heq : (univ.filter fun s : Finset (Fin n) => s.card = k) = univ.powersetCard k := by
+    ext s
+    simp
+  rw [heq, card_powersetCard, card_univ, Fintype.card_fin]
+
+private theorem kneser_adj_iff {n k : ℕ} (hk : 1 ≤ k) (u v : KneserVertex n k) :
+    (KneserGraph n k).Adj u v ↔ Disjoint u.val v.val := by
+  rw [KneserGraph, fromRel_adj]
+  constructor
+  · exact fun h => h.2.elim id (fun hd => hd.symm)
+  · intro h
+    refine ⟨?_, Or.inl h⟩
+    intro heq
+    have he := (Finset.disjoint_self_iff_empty u.val).mp (heq ▸ h)
+    have hcard := u.property
+    simp [he] at hcard
+    omega
+
+private theorem kneser_indep_iff {n k : ℕ} (hk : 1 ≤ k) (s : Finset (KneserVertex n k)) :
+    (KneserGraph n k).IsIndepSet (s : Set (KneserVertex n k)) ↔
+      ((s.map (Function.Embedding.subtype _)) : Set (Finset (Fin n))).Intersecting := by
+  constructor
+  · rintro h _ hu _ hv hd
+    obtain ⟨u, hu', heu⟩ := mem_map.mp (mem_coe.mp hu)
+    obtain ⟨v, hv', hev⟩ := mem_map.mp (mem_coe.mp hv)
+    have hadj := (kneser_adj_iff hk u v).mpr
+      (by
+        change u.val = _ at heu
+        change v.val = _ at hev
+        rw [heu, hev]
+        exact hd)
+    exact h hu' hv' hadj.ne hadj
+  · intro h u hu v hv _ hadj
+    exact h (mem_coe.mpr (mem_map.mpr ⟨u, hu, rfl⟩))
+      (mem_coe.mpr (mem_map.mpr ⟨v, hv, rfl⟩)) ((kneser_adj_iff hk u v).mp hadj)
+
+/-- Erdős–Ko–Rado gives the exact independence number of a Kneser graph. -/
+theorem KneserGraph_indepNum_eq {n k : ℕ} (hk : 1 ≤ k) (hn : 2 * k ≤ n) :
+    (KneserGraph n k).indepNum = (n - 1).choose (k - 1) := by
+  classical
+  have h := chapter30.erdos_ko_rado_isGreatest (X := Fin n) hk
+    (by simpa only [Fintype.card_fin] using hn)
+  simp only [Fintype.card_fin] at h
+  apply le_antisymm
+  · obtain ⟨s, hs⟩ := (KneserGraph n k).exists_isNIndepSet_indepNum
+    apply h.2
+    refine ⟨s.map (Function.Embedding.subtype _), (kneser_indep_iff hk s).mp hs.isIndepSet,
+      ?_, by simpa using hs.card_eq⟩
+    intro t ht
+    obtain ⟨u, _, rfl⟩ := mem_map.mp (mem_coe.mp ht)
+    exact u.property
+  · obtain ⟨s, hs, hsize, hcard⟩ := h.1
+    let e : s ↪ KneserVertex n k :=
+      ⟨fun t => ⟨t.val, hsize t.property⟩, fun u v he => Subtype.ext (Subtype.mk.inj he)⟩
+    let t := s.attach.map e
+    have ht : t.map (Function.Embedding.subtype _) = s := by
+      ext A
+      simp only [t, Finset.map_map, mem_map, Function.Embedding.trans_apply, mem_attach, true_and]
+      exact ⟨by rintro ⟨u, rfl⟩; exact u.property,
+        fun hA => ⟨⟨A, hA⟩, rfl⟩⟩
+    have hind := (kneser_indep_iff hk t).mpr (ht ▸ hs)
+    simpa [t, hcard] using hind.card_le_indepNum
+
+/-- Counting color-class sizes yields the book's bound `n ≤ k * m` for an
+`m`-coloring, the integer form of `χ(K(n,k)) ≥ n/k`. -/
+theorem KneserGraph_le_mul_of_colorable {n k m : ℕ}
+    (hk : 1 ≤ k) (hn : 2 * k ≤ n) (hc : (KneserGraph n k).Colorable m) :
+    n ≤ k * m := by
+  classical
+  obtain ⟨c⟩ := hc
+  let a := (n - 1).choose (k - 1)
+  have hfiber (i : Fin m) (_ : i ∈ univ) :
+      ((univ : Finset (KneserVertex n k)).filter (fun v => c v = i)).card ≤ a := by
+    let s := (univ : Finset (KneserVertex n k)).filter (fun v => c v = i)
+    have h : (KneserGraph n k).IsIndepSet (s : Set (KneserVertex n k)) := by
+      intro u hu v hv _ hadj
+      exact c.valid hadj ((mem_filter.mp hu).2.trans (mem_filter.mp hv).2.symm)
+    have hle := h.card_le_indepNum
+    rw [KneserGraph_indepNum_eq hk hn] at hle
+    exact hle
+  have hcard : n.choose k ≤ a * m := by
+    simpa only [card_univ, KneserGraph_card_vertices, Fintype.card_fin] using
+      card_le_mul_card_image_of_maps_to (f := fun u => c u) (s := univ) (t := univ)
+        (by simp) a hfiber
+  have ha : 0 < a := Nat.choose_pos (by omega)
+  have hidentity : n * a = n.choose k * k := by
+    simpa only [show n - 1 + 1 = n by omega, show k - 1 + 1 = k by omega] using
+      Nat.add_one_mul_choose_eq (n - 1) (k - 1)
+  have hmul : n * a ≤ (k * m) * a := by
+    rw [hidentity]
+    simpa [Nat.mul_comm, Nat.mul_left_comm, Nat.mul_assoc] using
+      Nat.mul_le_mul_right k hcard
+  exact Nat.le_of_mul_le_mul_right hmul ha
+
+/-- The chromatic-number formula in the starting cases highlighted by the book. -/
+theorem KneserGraph_chromaticNumber_eq_small (n k d : ℕ) (hk : 1 ≤ k)
+    (h : n = 2 * k + d) (hsmall : k = 1 ∨ d ≤ 1) :
+    (KneserGraph n k).chromaticNumber = d + 2 := by
+  apply le_antisymm (KneserGraph_chromaticNumber_le n k d hk h)
+  refine le_of_not_gt fun hlt => ?_
+  have hcolor : (KneserGraph n k).Colorable (d + 1) :=
+    chromaticNumber_le_iff_colorable.mp (Order.le_of_lt_add_one hlt)
+  have hcount := KneserGraph_le_mul_of_colorable hk (by omega) hcolor
+  rcases hsmall with rfl | hd
+  · simp at hcount
+    omega
+  · interval_cases d <;> simp at hcount <;> omega
+
+/-- The chapter's auxiliary assertion of Gale, for spheres of positive
+dimension. Every open hemisphere contains at least `k` points of the set. -/
+def GaleHemisphereStatement (d k : ℕ) : Prop :=
+  0 < d → ∃ P : Finset (EuclideanSpace ℝ (Fin (d + 1))),
+    P.card = 2 * k + d ∧
+    (P : Set (EuclideanSpace ℝ (Fin (d + 1)))) ⊆ Metric.sphere 0 1 ∧
+    ∀ x : EuclideanSpace ℝ (Fin (d + 1)), x ∈ Metric.sphere 0 1 →
+      k ≤ (P.filter (fun y => 0 < inner ℝ x y)).card
+
+/-- In the balanced case, the only neighbor of a vertex is its complement. -/
+theorem KneserGraph_balanced_adj_iff {k : ℕ} (hk : 1 ≤ k)
+    (u v : KneserVertex (2 * k) k) :
+    (KneserGraph (2 * k) k).Adj u v ↔ v.val = u.valᶜ := by
+  rw [kneser_adj_iff hk]
+  constructor
+  · intro hd
+    have hsub : v.val ⊆ u.valᶜ := by
+      intro x hx
+      exact mem_compl.mpr fun hu => Finset.disjoint_left.mp hd hu hx
+    apply eq_of_subset_of_card_le hsub
+    rw [card_compl, Fintype.card_fin, u.property, v.property]
+    omega
+  · intro h
+    rw [h]
+    exact disjoint_compl_right
+
+/-- The Petersen graph in its outer pentagon, inner star, and spoke presentation.
+The first coordinate selects the inner star when it is true. -/
+def PetersenGraph : SimpleGraph (Bool × Fin 5) :=
+  fromRel fun u v => if u.1 = v.1 then
+    v.2 = u.2 + (if u.1 then 2 else 1) ∨ u.2 = v.2 + (if u.1 then 2 else 1)
+    else u.2 = v.2
+
+private def petersenPair (v : Bool × Fin 5) : Finset (Fin 5) :=
+  if v.1 then {2 * v.2 + 2, 2 * v.2 + 4} else {2 * v.2, 2 * v.2 + 1}
+
+private def petersenVertex (v : Bool × Fin 5) : KneserVertex 5 2 :=
+  ⟨petersenPair v, (show ∀ w : Bool × Fin 5, (petersenPair w).card = 2 by decide) v⟩
+
+/-- The set-pair model and the pentagon-and-star model of the Petersen graph agree. -/
+theorem petersenIsoKneser : Nonempty (PetersenGraph ≃g KneserGraph 5 2) := by
+  have h : ∀ u v : Bool × Fin 5,
+      (KneserGraph 5 2).Adj (petersenVertex u) (petersenVertex v) ↔
+        PetersenGraph.Adj u v := by
+    unfold KneserGraph PetersenGraph
+    decide
+  exact ⟨{ toEquiv := Equiv.ofBijective petersenVertex (by decide)
+           map_rel_iff' := h _ _ }⟩
+
+/-- For one point per hemisphere, the coordinate unit vectors and the
+normalized negative diagonal give a Gale configuration. -/
+theorem galeHemisphere_one (d : ℕ) : GaleHemisphereStatement d 1 := by
+  classical
+  intro _
+  let E := EuclideanSpace ℝ (Fin (d + 1))
+  let e (i : Fin (d + 1)) : E := EuclideanSpace.single i 1
+  let z : E := WithLp.toLp 2 (fun _ => -1)
+  have hz : z ≠ 0 := by
+    intro h
+    have he := congrArg (fun w : E => w 0) h
+    norm_num [z] at he
+  let w : E := ‖z‖⁻¹ • z
+  let P := insert w (univ.image e)
+  have hwin : w ∈ Metric.sphere (0 : E) 1 := by
+    rw [Metric.mem_sphere, dist_zero_right, norm_smul, Real.norm_eq_abs,
+      abs_of_nonneg (inv_nonneg.mpr (norm_nonneg _))]
+    exact inv_mul_cancel₀ (norm_ne_zero_iff.mpr hz)
+  have heinj : Function.Injective e := by
+    intro i j h
+    by_contra hne
+    have hi := congrArg (fun v : E => v i) h
+    simp [e, (show i ≠ j from hne)] at hi
+  have hwout : w ∉ univ.image e := by
+    intro h
+    obtain ⟨i, _, hi⟩ := mem_image.mp h
+    have hh := congrArg (fun v : E => v i) hi
+    have hpos : 0 < ‖z‖⁻¹ := inv_pos.mpr (norm_pos_iff.mpr hz)
+    simp only [e, PiLp.single_apply] at hh
+    change (1 : ℝ) = ‖z‖⁻¹ * (-1) at hh
+    linarith
+  refine ⟨P, ?_, ?_, ?_⟩
+  · rw [card_insert_of_notMem hwout, card_image_of_injective _ heinj, card_univ, Fintype.card_fin]
+    omega
+  · intro x hx
+    rcases mem_insert.mp hx with rfl | hx
+    · exact hwin
+    · obtain ⟨i, _, rfl⟩ := mem_image.mp hx
+      simp [e]
+  · intro x hx
+    apply card_pos.mpr
+    by_cases h : ∃ i : Fin (d + 1), 0 < x i
+    · obtain ⟨i, hi⟩ := h
+      refine ⟨e i, mem_filter.mpr ⟨mem_insert_of_mem (mem_image.mpr ⟨i, mem_univ _, rfl⟩), ?_⟩⟩
+      simpa [e, EuclideanSpace.inner_single_right] using hi
+    · push Not at h
+      have hxne : x ≠ 0 := by
+        intro heq
+        simp [heq] at hx
+      have hlt : ∃ i : Fin (d + 1), x i < 0 := by
+        by_contra! hn
+        apply hxne
+        ext i
+        exact le_antisymm (h i) (hn i)
+      obtain ⟨i, hi⟩ := hlt
+      have hsum : ∑ j : Fin (d + 1), x j < 0 := by
+        rw [← sum_erase_add _ _ (mem_univ i)]
+        have hrest : ∑ j ∈ (univ : Finset (Fin (d + 1))).erase i, x j ≤ 0 :=
+          sum_nonpos fun j _ => h j
+        linarith
+      have hzinner : 0 < inner ℝ x z := by
+        simpa [PiLp.inner_apply, z, sum_neg_distrib] using neg_pos.mpr hsum
+      exact ⟨w, mem_filter.mpr ⟨mem_insert_self _ _, by
+        rw [inner_smul_right]
+        exact mul_pos (inv_pos.mpr (norm_pos_iff.mpr hz)) hzinner⟩⟩

@@ -1,7 +1,40 @@
 \chapter{The chromatic number of Kneser graphs}
 
+\begin{theorem}[Cardinality and independence]
+  \label{kneser_independence}
+  \lean{KneserGraph_card_vertices, KneserGraph_indepNum_eq, KneserGraph_le_mul_of_colorable}
+  \leanok
+  There are $\binom nk$ vertices in $K(n,k)$. When $n\geq 2k$ and $k\geq 1$,
+  its independence number is $\binom{n-1}{k-1}$. An $m$-coloring then satisfies
+  $n\leq km$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Independent sets correspond to intersecting families of $k$-sets, so apply
+  Erd\H{o}s--Ko--Rado and count the vertices in the color classes.
+\end{proof}
+
+\begin{corollary}[Starting cases]
+  \label{kneser_starting_cases}
+  \lean{KneserGraph_chromaticNumber_eq_small, KneserGraph_balanced_adj_iff, petersenIsoKneser}
+  \leanok
+  The formula $\chi(K(2k+d,k))=d+2$ holds for $k=1$ and for $d=0,1$ when
+  $k\geq1$. In the balanced case, each vertex is adjacent to its complement
+  only. The graph $K(5,2)$ is isomorphic to the pentagon-and-star
+  presentation of the Petersen graph.
+\end{corollary}
+\begin{proof}
+  \leanok
+  Combine the color-class bound with the coloring by least elements.
+  For the balanced case, a disjoint $k$-set exhausts the complement.
+  For the Petersen graph, label the outer vertex $i$ by
+  $\{2i,2i+1\}$ and the inner vertex $i$ by $\{2i+2,2i+4\}$, modulo five.
+\end{proof}
+
 \begin{theorem}[Lyusternik–Shnirel'man]
   \label{lyusternik_shnirelman}
+  \lean{lusternik_schnirelmann}
+  The formal proof takes Borsuk--Ulam in dimension $d$ as a hypothesis.
   If the $d$-sphere $S^d$ is covered by $d + 1$ sets,
 \[
 S^d = U_1 \cup \dots \cup U_d \cup U_{d+1},
@@ -27,32 +60,36 @@ If $U_k$ is closed, then $\delta(-x^*, U_k) = 0$ implies that $-x^* \in U_k$, an
  contradiction that $U_k$ contains a pair of antipodal points.
 
 If $U_k$ is open, then $\delta(-x^*, U_k) = 0$ implies that $-x^*$ lies in $\overline{U_k}$,
-the closure of $U_k$. The set $U_k$, in turn, is contained in $S^d \setminus (\overline{U_k})$,
+the closure of $U_k$. The set $U_k$, in turn, is contained in $S^d \setminus (-U_k)$,
 since this is a closed subset of $S^d$ that contains $U_k$. But this means that $-x^*$ lies
-in $S^d \setminus (\overline{U_k})$, so it cannot lie in $-U_k$, and $x^*$ cannot lie in $U_k$,
+in $S^d \setminus (-U_k)$, so it cannot lie in $-U_k$, and $x^*$ cannot lie in $U_k$,
 a contradiction.
 \end{proof}
 
 
 \begin{theorem}[Gale's theorem]
   \label{gale_theorem}
-  There is an arrangement of $2k + d$ points on $S^d$ such that every open hemisphere contains
+  \lean{GaleHemisphereStatement}
+  For $d\geq 1$ there is an arrangement of $2k + d$ points on $S^d$ such that every open hemisphere contains
   at least $k$ of these points.
 \end{theorem}
 \begin{proof}
-
+  The general construction remains to be formalized. The case $k=1$ is
+  proved in \texttt{galeHemisphere\_one}: use the coordinate unit vectors
+  together with the normalized negative diagonal.
 \end{proof}
 
 \begin{theorem}[Kneser's conjecture]
   \label{kneser_conjecture}
-  We have
+  \lean{KneserGraph_chromaticNumber_eq}
+  For $k\geq 1$ and $d\geq 0$, the formal proof assumes Borsuk--Ulam in
+  dimension $d+1$ and gives
 \[
 \chi(K(2k + d, k)) = d + 2.
 \]
 \end{theorem}
 \begin{proof}
   \uses{lyusternik_shnirelman}
-  \uses{gale_theorem}
 For our ground set let us take $2k + d$ points in general position on the sphere $S^{d+1}$.
 Suppose the set $V(n, k)$ of all $k$-subsets of this set is partitioned into $d + 1$ classes,
 $V(n, k) = V_1 \,\dot{\cup} \, \dots \, \dot{\cup} \, V_{d+1}$. We have to find a pair of
@@ -82,9 +119,12 @@ hence $A$ and $B$ are disjoint, and this is the whole proof.
 \section{Appendix: A proof sketch for the Borsuk--Ulam theorem}
 \begin{theorem}
   \label{borsuk_ulam}
+  \lean{BorsukUlam}
   For every continuous map $f : S^d \to \mathbb{R}^d$ from $d$-sphere to $d$-space,
   there are antipodal points $x^*$, $-x^*$ that are mapped to the same point $f(x^*) = f(-x^*)$.
 \end{theorem}
 \begin{proof}
-  TODO
+  The general proof remains to be formalized. In dimension one, apply the
+  intermediate value theorem on the circle to the odd real-valued
+  difference $x\mapsto f(x)-f(-x)$.
 \end{proof}
