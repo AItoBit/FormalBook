@@ -1,43 +1,93 @@
 \chapter{Probability makes counting (sometimes) easy}
 
-
 \begin{theorem}
   \label{ch45theorem1}
-  \lean{chapter45.theorem_1}
-  Every family of at most $2^{d-1}$ $d$-sets is $2$-colorable, that is,
-  $m(d) > 2^{d-1}$.
+  \lean{chapter45.theorem_1, chapter45.two_pow_lt_propertyBNumber}
+  \leanok
+  Every family of at most $2^{d-1}$ sets of size $d\geq 2$ is two-colorable.
+  Equivalently, $m(d)>2^{d-1}$.
 \end{theorem}
 \begin{proof}
-  TODO
+  \leanok
+  Color the vertices independently with two equally likely colors.
+  Each set is monochromatic with probability $2^{1-d}$.
+  If there are at least two sets, their monochromatic events overlap on the
+  constant colorings, so the probability of the union is strictly less than
+  the sum. Families with zero or one set can be colored directly.
 \end{proof}
 
+\begin{theorem}
+  \label{ch45ramseyupper}
+  \lean{chapter45.ramsey_le_choose, chapter45.ramsey_diagonal_le_two_pow}
+  \leanok
+  For $a,b\geq 0$, the Ramsey number $R(a+1,b+1)$ is at most
+  $\binom{a+b}{a}$. In particular, $R(k,k)\leq 2^{2k-3}$ for $k\geq 2$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Split the vertices other than a chosen vertex into its red and blue
+  neighbors. Pascal's identity guarantees that one of these two sets is
+  large enough for the corresponding inductive Ramsey bound.
+\end{proof}
 
 \begin{theorem}
   \label{ch45theorem2}
-  \lean{chapter45.ramsey_exists}
-  Every family of at most $2^{d-1}$ $d$-sets is $2$-colorable, that is,
-$m(d) > 2^{d-1}$.
+  \lean{chapter45.ramsey_ge_two_rpow_half}
+  \leanok
+  For $k\geq 2$, the diagonal Ramsey number satisfies $R(k,k)\geq 2^{k/2}$.
 \end{theorem}
 \begin{proof}
-  TODO
+  \leanok
+  For $k\geq 4$ and $N<2^{k/2}$, the union bound for the two monochromatic
+  events on each $k$-subset is $2\binom Nk 2^{-\binom k2}<1$.
+  For $k=2,3$, such an $N$ has fewer than $k$ vertices.
+\end{proof}
+
+\begin{theorem}
+  \label{ch45mycielski}
+  \lean{chapter45.exists_triangleFree_chromaticNumber}
+  \leanok
+  For every $k\geq 2$, there is a finite triangle-free graph of chromatic number $k$.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Start with an edge and iterate the Mycielski construction. The construction
+  preserves triangle-freeness and increases the chromatic number by one.
+  In a coloring of the new graph, an original vertex with the apex color can
+  be recolored with its shadow's color to obtain a coloring of the original
+  graph that omits the apex color.
 \end{proof}
 
 \begin{theorem}
   \label{ch45theorem3}
-For every $k \geq 2$, there exists a graph $G$ with chromatic number $\chi(G) > k$ and
-girth $\gamma(G) > k$.
+  \lean{chapter45.theorem_3}
+  \leanok
+  For every $k\geq 2$, there is a finite graph of chromatic number greater
+  than $k$ and girth greater than $k$.
 \end{theorem}
 \begin{proof}
-  TODO
+  \leanok
+  Put $n=2kq^{k+1}$ and retain each edge with probability $q^{-k}$.
+  For large $q$, the independent-set union bound is less than one half
+  for sets of size $q^{k+1}$. Counting rooted, oriented short cycles
+  gives an upper bound on the expected number of short cycles. By Markov's
+  inequality the probability that this count is at least $n/2$ is less
+  than one half. Some graph avoids both bad events. Delete one vertex from
+  each short-cycle support. Any $k$ color classes would cover at most
+  $n/2$ vertices, while more than $n/2$ vertices remain.
 \end{proof}
 
 \begin{theorem}
   \label{ch45theorem4}
-  Let $G$ be a simple graph with $n$ vertices and $m$ edges, where $m \ge 4n$. Then
+  A simple graph $G$ with $n>0$ vertices and $m\geq 4n$ edges satisfies
   \[
-  \mycr(G) \ge \frac{1}{64}\frac{m^3}{n^2}.
+    \mycr(G) \geq \frac{m^3}{64n^2}.
   \]
 \end{theorem}
 \begin{proof}
-  TODO
+  The vertex-sampling proof from the linear bound for induced drawings is
+  formalized in \texttt{crossing\_bound\_of\_induced\_drawings}. A crossing
+  survives with probability $p^4$ because it has four distinct endpoints.
+  The drawing model and the proof of the linear bound by planarization remain
+  to be formalized.
 \end{proof}
