@@ -84,3 +84,59 @@ h(s - r) = k = h^2 + 1.
 Since $h$ divides $h^2 + 1$ and $h^2$, we find that $h$ must be equal to $1$, and thus $k = 2$,
 which we have already excluded. So we have arrived at a contradiction, and the proof is complete.
 \end{proof}
+
+\begin{theorem}
+  \label{ch44windmill}
+  \lean{chapter44.friendship_iff_isWindmill}
+  \leanok
+  A nonempty finite simple graph is a friendship graph if and only if
+  it is a windmill. The single vertex is the windmill with no blades.
+\end{theorem}
+\begin{proof}
+  \leanok
+  The friendship theorem gives a hub. A common neighbor of the hub and
+  an outer vertex is exactly an outer neighbor of that vertex, so the
+  outer vertices form a perfect matching. Conversely, the hub and any
+  outer vertex have its matching partner as their unique common neighbor.
+  Two distinct outer vertices have only the hub as a common neighbor.
+\end{proof}
+
+\begin{theorem}
+  \label{ch44infinite}
+  \lean{chapter44.exists_infinite_friendship_without_politician}
+  \leanok
+  There is a friendship graph on the natural numbers with no politician.
+\end{theorem}
+\begin{proof}
+  \leanok
+  Start with a pentagon and enumerate the ordered pairs of vertices. When
+  a pair of distinct vertices lacks a common neighbor, join a fresh vertex
+  to both. This preserves uniqueness of common neighbors because a new
+  four-cycle would require an existing common neighbor of the pair.
+  Every pair is eventually considered. Edges between old vertices never
+  change, so each pentagon vertex keeps a non-neighbor. Each later vertex
+  is joined to at most two of the pentagon vertices when it is introduced.
+\end{proof}
+
+\begin{lemma}
+  \label{ch44lengthtwo}
+  \lean{chapter44.uniquePathsOfLength_two_iff}
+  \leanok
+  Having exactly one common neighbor for each pair of distinct vertices
+  is equivalent to having exactly one simple path of length two between
+  each such pair.
+\end{lemma}
+\begin{proof}
+  \leanok
+  The middle vertex of a length-two path is a common neighbor. In a simple
+  graph, joining the distinct endpoints through any common neighbor gives
+  a simple path of length two.
+\end{proof}
+
+\begin{definition}[Kotzig's conjecture]
+  \label{ch44kotzig}
+  \lean{chapter44.KotzigConjecture}
+  The conjecture asserts that for every $\ell\geq 3$, no finite simple graph on at least two vertices
+  has exactly one simple path of length $\ell$ between each pair of distinct
+  vertices.
+\end{definition}

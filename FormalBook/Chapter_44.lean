@@ -8,6 +8,9 @@ module
 public import Archive.Wiedijk100Theorems.FriendshipGraphs
 public import Mathlib.Data.Fintype.Defs
 import FormalBook.Ch44.Auxiliary
+import Mathlib.Data.Nat.Pairing
+import Mathlib.Combinatorics.SimpleGraph.Operations
+public import Mathlib.Combinatorics.SimpleGraph.Walk.Counting
 import Mathlib.LinearAlgebra.Matrix.Hermitian
 import Mathlib.Analysis.Matrix.Spectrum
 
@@ -251,5 +254,281 @@ theorem friendship_theorem
   rcases lt_or_ge d 3 with hlt | hge
   · exact npG (hG.existsPolitician_of_degree_le_two dreg (Nat.lt_succ_iff.mp hlt))
   · exact false_of_three_le_degree_real hG dreg hge
+
+/-- Every pair of distinct vertices has a unique common neighbor. This formulation
+also applies when the vertex type is infinite. -/
+def UniqueCommonNeighbors {W : Type*} (H : SimpleGraph W) : Prop :=
+  ∀ ⦃u v : W⦄, u ≠ v → ∃! w, H.Adj u w ∧ H.Adj v w
+
+theorem uniqueCommonNeighbors_iff_friendship {W : Type*} [Fintype W]
+    (H : SimpleGraph W) : UniqueCommonNeighbors H ↔ Friendship H := by
+  classical
+  have hcard (u v : W) :
+      (∃! w, w ∈ H.commonNeighbors u v) ↔ Fintype.card (H.commonNeighbors u v) = 1 := by
+    rw [Fintype.existsUnique_iff_card_one, Fintype.card_subtype]
+  exact ⟨fun h u v huv => (hcard u v).mp (h huv),
+    fun h u v huv => (hcard u v).mpr (h huv)⟩
+
+/-! ### Classification of finite friendship graphs -/
+
+/-- A windmill consists of a hub joined to every other vertex, with a perfect
+matching on the remaining vertices. The single vertex is the zero-blade case. -/
+def IsWindmill {W : Type*} (H : SimpleGraph W) : Prop :=
+  ∃ hub : W, (∀ v, v ≠ hub → H.Adj hub v) ∧
+    ∀ v, v ≠ hub → ∃! w, w ≠ hub ∧ H.Adj v w
+
+theorem IsWindmill.uniqueCommonNeighbors {W : Type*} {H : SimpleGraph W}
+    (h : IsWindmill H) : UniqueCommonNeighbors H := by
+  obtain ⟨hub, hh, hm⟩ := h
+  intro u v huv
+  by_cases hu : u = hub
+  · subst u
+    obtain ⟨w, ⟨hw, hvw⟩, huniq⟩ := hm v huv.symm
+    exact ⟨w, ⟨hh w hw, hvw⟩, fun y hy => huniq y ⟨hy.1.ne.symm, hy.2⟩⟩
+  by_cases hv : v = hub
+  · subst v
+    obtain ⟨w, ⟨hw, huw⟩, huniq⟩ := hm u hu
+    exact ⟨w, ⟨huw, hh w hw⟩, fun y hy => huniq y ⟨hy.2.ne.symm, hy.1⟩⟩
+  refine ⟨hub, ⟨(hh u hu).symm, (hh v hv).symm⟩, fun w hw => ?_⟩
+  by_contra hne
+  obtain ⟨y, _, hy⟩ := hm w hne
+  exact huv ((hy u ⟨hu, hw.1.symm⟩).trans (hy v ⟨hv, hw.2.symm⟩).symm)
+
+/-- The finite nonempty friendship graphs are precisely the windmills. -/
+theorem friendship_iff_isWindmill : Friendship G ↔ IsWindmill G := by
+  constructor
+  · intro h
+    obtain ⟨hub, hh⟩ := friendship_theorem h
+    refine ⟨hub, fun v hv => hh v hv.symm, fun v hv => ?_⟩
+    obtain ⟨w, ⟨hhw, hvw⟩, huniq⟩ :=
+      (uniqueCommonNeighbors_iff_friendship G).mpr h hv.symm
+    exact ⟨w, ⟨hhw.ne.symm, hvw⟩, fun y hy => huniq y ⟨hh y hy.1.symm, hy.2⟩⟩
+  · exact fun h => (uniqueCommonNeighbors_iff_friendship G).mp h.uniqueCommonNeighbors
+
+/-! ### Paths and Kotzig's conjecture -/
+
+/-- Every pair of distinct vertices is joined by a unique simple path of
+exactly the given length. Paths are oriented from the first endpoint to the second. -/
+def UniquePathsOfLength {W : Type*} (H : SimpleGraph W) (length : ℕ) : Prop :=
+  ∀ ⦃u v : W⦄, u ≠ v → ∃! p : H.Walk u v, p.IsPath ∧ p.length = length
+
+private theorem isPath_of_length_two {W : Type*} {H : SimpleGraph W} {u v : W}
+    (huv : u ≠ v) (p : H.Walk u v) (h : p.length = 2) : p.IsPath := by
+  match p with
+  | .cons ha (.cons hb .nil) =>
+    simp [Walk.isPath_def, ha.ne, hb.ne, huv]
+  | .nil => simp at h
+  | .cons _ .nil => simp at h
+  | .cons _ (.cons _ (.cons _ _)) => simp at h
+
+theorem uniquePathsOfLength_two_iff {W : Type*} (H : SimpleGraph W) :
+    UniquePathsOfLength H 2 ↔ UniqueCommonNeighbors H := by
+  classical
+  constructor
+  · intro h u v huv
+    obtain ⟨p, ⟨_, hp⟩, huniq⟩ := h huv
+    let e := H.walkLengthTwoEquivCommonNeighbors u v
+    let w := e ⟨p, hp⟩
+    refine ⟨w, w.property, fun z hz => ?_⟩
+    let q := e.symm ⟨z, hz⟩
+    have hq : q = ⟨p, hp⟩ := Subtype.ext
+      (huniq q.val ⟨isPath_of_length_two huv q.val q.property, q.property⟩)
+    exact congrArg Subtype.val (show (⟨z, hz⟩ : H.commonNeighbors u v) = w by
+      simpa [q, w] using congrArg e hq)
+  · intro h u v huv
+    obtain ⟨w, hw, huniq⟩ := h huv
+    let e := H.walkLengthTwoEquivCommonNeighbors u v
+    let p := e.symm ⟨w, hw⟩
+    refine ⟨p.val, ⟨isPath_of_length_two huv p.val p.property, p.property⟩, ?_⟩
+    rintro q ⟨_, hq⟩
+    let z := e ⟨q, hq⟩
+    have hz : z = ⟨w, hw⟩ := Subtype.ext (huniq z z.property)
+    exact congrArg Subtype.val (show (⟨q, hq⟩ : {p : H.Walk u v // p.length = 2}) = p by
+      simpa [z, p] using congrArg e.symm hz)
+
+/-- Kotzig's conjecture, stated on finite graphs with at least two vertices
+to rule out the vacuous cases. -/
+def KotzigConjecture : Prop :=
+  ∀ (n length : ℕ), 2 ≤ n → 3 ≤ length →
+    ∀ H : SimpleGraph (Fin n), ¬UniquePathsOfLength H length
+
+/-! ### The infinite counterexample -/
+
+private def pentagon : SimpleGraph ℕ where
+  Adj u v := u < 5 ∧ v < 5 ∧ ((u + 1) % 5 = v ∨ (v + 1) % 5 = u)
+  symm := ⟨by intro u v; tauto⟩
+  loopless := ⟨by intro u h; change u < 5 ∧ u < 5 ∧ _ at h; omega⟩
+
+private def addCommonNeighbor (H : SimpleGraph ℕ) (x y z : ℕ) : SimpleGraph ℕ :=
+  H ⊔ edge z x ⊔ edge z y
+
+private theorem addCommonNeighbor_adj (H : SimpleGraph ℕ) {x y z u v : ℕ}
+    (hx : x ≠ z) (hy : y ≠ z) :
+    (addCommonNeighbor H x y z).Adj u v ↔
+      H.Adj u v ∨ (u = z ∧ (v = x ∨ v = y)) ∨ (v = z ∧ (u = x ∨ u = y)) := by
+  simp only [addCommonNeighbor, sup_adj, edge_adj]
+  grind
+
+private noncomputable def friendshipStage : ℕ → SimpleGraph ℕ
+  | 0 => pentagon
+  | n + 1 =>
+    let H := friendshipStage n
+    let (x, y) := Nat.unpair n
+    if x ≠ y ∧ ¬∃ w, H.Adj x w ∧ H.Adj y w then addCommonNeighbor H x y (n + 5)
+    else H
+
+private theorem friendshipStage_succ_le (n : ℕ) :
+    friendshipStage n ≤ friendshipStage (n + 1) := by
+  simp only [friendshipStage]
+  split
+  · exact le_sup_left.trans le_sup_left
+  · exact le_rfl
+
+private theorem friendshipStage_mono : Monotone friendshipStage :=
+  monotone_nat_of_le_succ friendshipStage_succ_le
+
+private theorem friendshipStage_bounded (n u v : ℕ) (h : (friendshipStage n).Adj u v) :
+    u < n + 5 ∧ v < n + 5 := by
+  induction n with
+  | zero => exact ⟨h.1, h.2.1⟩
+  | succ n ih =>
+    have hx := Nat.unpair_left_le n
+    have hy := Nat.unpair_right_le n
+    simp only [friendshipStage] at h
+    split at h
+    · rw [addCommonNeighbor_adj _ (by omega) (by omega)] at h
+      rcases h with h | h | h
+      · obtain ⟨_, _⟩ := ih h
+        omega
+      · grind
+      · grind
+    · obtain ⟨_, _⟩ := ih h
+      omega
+
+private theorem friendshipStage_stable {n u v : ℕ} (hu : u < n + 5) (hv : v < n + 5) :
+    (friendshipStage (n + 1)).Adj u v ↔ (friendshipStage n).Adj u v := by
+  have hx := Nat.unpair_left_le n
+  have hy := Nat.unpair_right_le n
+  simp only [friendshipStage]
+  split
+  · rw [addCommonNeighbor_adj _ (by omega) (by omega)]
+    grind
+  · rfl
+
+private theorem friendshipStage_unique (n : ℕ) {u v a b : ℕ} (huv : u ≠ v)
+    (hua : (friendshipStage n).Adj u a) (hva : (friendshipStage n).Adj v a)
+    (hub : (friendshipStage n).Adj u b) (hvb : (friendshipStage n).Adj v b) : a = b := by
+  induction n with
+  | zero =>
+    change u < 5 ∧ a < 5 ∧ _ at hua
+    change v < 5 ∧ a < 5 ∧ _ at hva
+    change u < 5 ∧ b < 5 ∧ _ at hub
+    change v < 5 ∧ b < 5 ∧ _ at hvb
+    omega
+  | succ n ih =>
+    have hx := Nat.unpair_left_le n
+    have hy := Nat.unpair_right_le n
+    by_cases hnew : (Nat.unpair n).1 ≠ (Nat.unpair n).2 ∧
+        ¬∃ w, (friendshipStage n).Adj (Nat.unpair n).1 w ∧
+          (friendshipStage n).Adj (Nat.unpair n).2 w
+    · have heq : friendshipStage (n + 1) =
+          addCommonNeighbor (friendshipStage n) (Nat.unpair n).1 (Nat.unpair n).2 (n + 5) :=
+        ite_eq_left hnew
+      simp only [heq, addCommonNeighbor_adj _ (show (Nat.unpair n).1 ≠ n + 5 by omega)
+        (show (Nat.unpair n).2 ≠ n + 5 by omega)] at hua hva hub hvb
+      have hbound {i j : ℕ} (h : (friendshipStage n).Adj i j) :
+          i ≠ n + 5 ∧ j ≠ n + 5 := by
+        obtain ⟨_, _⟩ := friendshipStage_bounded n i j h
+        omega
+      have hmissing (w : ℕ) : ¬((friendshipStage n).Adj w (Nat.unpair n).1 ∧
+          (friendshipStage n).Adj w (Nat.unpair n).2) :=
+        fun h => hnew.2 ⟨w, h.1.symm, h.2.symm⟩
+      have hu := hmissing u
+      have hv := hmissing v
+      grind
+    · have heq : friendshipStage (n + 1) = friendshipStage n := ite_eq_right hnew
+      simp only [heq] at hua hva hub hvb
+      exact ih hua hva hub hvb
+
+private noncomputable def infiniteFriendship : SimpleGraph ℕ := ⨆ n, friendshipStage n
+
+private theorem infiniteFriendship_adj_iff {n u v : ℕ} (hu : u < n + 5) (hv : v < n + 5) :
+    infiniteFriendship.Adj u v ↔ (friendshipStage n).Adj u v := by
+  rw [infiniteFriendship, iSup_adj]
+  refine ⟨?_, fun h => ⟨n, h⟩⟩
+  rintro ⟨m, hm⟩
+  by_cases hmn : m ≤ n
+  · exact friendshipStage_mono hmn hm
+  · have stable : ∀ m ≥ n, (friendshipStage m).Adj u v → (friendshipStage n).Adj u v := by
+      intro k hk
+      induction k, hk using Nat.le_induction with
+      | base => exact id
+      | succ k hk ih =>
+        exact fun h => ih ((friendshipStage_stable (n := k) (by omega) (by omega)).mp h)
+    exact stable m (by omega) hm
+
+private theorem infiniteFriendship_unique : UniqueCommonNeighbors infiniteFriendship := by
+  intro u v huv
+  let n := Nat.pair u v
+  have hp : Nat.unpair n = (u, v) := Nat.unpair_pair u v
+  have hfound : ∃ w, (friendshipStage (n + 1)).Adj u w ∧ (friendshipStage (n + 1)).Adj v w := by
+    by_cases h : ∃ w, (friendshipStage n).Adj u w ∧ (friendshipStage n).Adj v w
+    · obtain ⟨w, hu, hv⟩ := h
+      exact ⟨w, friendshipStage_succ_le n hu, friendshipStage_succ_le n hv⟩
+    · have hu : u ≠ n + 5 := by have := Nat.left_le_pair u v; dsimp [n]; omega
+      have hv : v ≠ n + 5 := by have := Nat.right_le_pair u v; dsimp [n]; omega
+      refine ⟨n + 5, ?_⟩
+      simp [friendshipStage, hp, huv, h, addCommonNeighbor_adj _ hu hv]
+  obtain ⟨a, hua, hva⟩ := hfound
+  refine ⟨a, ⟨iSup_adj.mpr ⟨_, hua⟩, iSup_adj.mpr ⟨_, hva⟩⟩, ?_⟩
+  rintro b ⟨hub, hvb⟩
+  let m := u + v + a + b
+  have hu : u < m + 5 := by dsimp [m]; omega
+  have hv : v < m + 5 := by dsimp [m]; omega
+  have ha : a < m + 5 := by dsimp [m]; omega
+  have hb : b < m + 5 := by dsimp [m]; omega
+  exact friendshipStage_unique m huv
+    ((infiniteFriendship_adj_iff hu hb).mp hub)
+    ((infiniteFriendship_adj_iff hv hb).mp hvb)
+    ((infiniteFriendship_adj_iff hu ha).mp (iSup_adj.mpr ⟨_, hua⟩))
+    ((infiniteFriendship_adj_iff hv ha).mp (iSup_adj.mpr ⟨_, hva⟩))
+
+/-- The friendship theorem fails on a countably infinite vertex set. -/
+theorem exists_infinite_friendship_without_politician :
+    ∃ H : SimpleGraph ℕ, UniqueCommonNeighbors H ∧ ¬ExistsPolitician H := by
+  refine ⟨infiniteFriendship, infiniteFriendship_unique, ?_⟩
+  rintro ⟨v, hv⟩
+  by_cases hv5 : v < 5
+  · let w := (v + 2) % 5
+    have hw : w < 5 := by dsimp [w]; omega
+    have hne : v ≠ w := by dsimp [w]; omega
+    have h := (infiniteFriendship_adj_iff (n := 0) hv5 hw).mp (hv w hne)
+    change _ ∧ _ ∧ ((v + 1) % 5 = w ∨ (w + 1) % 5 = v) at h
+    dsimp [w] at h
+    omega
+  · let n := v - 5
+    have heq : v = n + 5 := by dsimp [n]; omega
+    have h0 := (infiniteFriendship_adj_iff (n := n + 1) (by omega) (by omega)).mp
+      (hv 0 (by omega))
+    have h1 := (infiniteFriendship_adj_iff (n := n + 1) (by omega) (by omega)).mp
+      (hv 1 (by omega))
+    have h2 := (infiniteFriendship_adj_iff (n := n + 1) (by omega) (by omega)).mp
+      (hv 2 (by omega))
+    have hx := Nat.unpair_left_le n
+    have hy := Nat.unpair_right_le n
+    have hbound {w : ℕ} (h : (friendshipStage n).Adj v w) : False := by
+      have := (friendshipStage_bounded n v w h).1
+      omega
+    by_cases hnew : (Nat.unpair n).1 ≠ (Nat.unpair n).2 ∧
+        ¬∃ w, (friendshipStage n).Adj (Nat.unpair n).1 w ∧
+          (friendshipStage n).Adj (Nat.unpair n).2 w
+    · have hs : friendshipStage (n + 1) =
+          addCommonNeighbor (friendshipStage n) (Nat.unpair n).1 (Nat.unpair n).2 (n + 5) :=
+        ite_eq_left hnew
+      simp only [hs, addCommonNeighbor_adj _ (show (Nat.unpair n).1 ≠ n + 5 by omega)
+        (show (Nat.unpair n).2 ≠ n + 5 by omega)] at h0 h1 h2
+      grind
+    · have hs : friendshipStage (n + 1) = friendshipStage n := ite_eq_right hnew
+      exact hbound (hs ▸ h0)
 
 end chapter44
